@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نظام دعم القرار للتسعير الديناميكي</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b2430;--mu:#5c6877;--bd:#dde2e9;--ac:#1f6feb;
+--g:#1a7f4b;--gb:#e3f5ea;--y:#9a6700;--yb:#fff3cd;--o:#b54708;--ob:#ffe8d4;--r:#b42318;--rb:#fde4e1;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12161c;--card:#1b222b;--tx:#e8edf3;--mu:#9aa6b4;--bd:#2d3644;--ac:#5b9bff;
+--g:#5fd68f;--gb:#173325;--y:#f0c24b;--yb:#3a2f10;--o:#ffa05c;--ob:#3b2412;--r:#ff8a80;--rb:#3d1b18}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;line-height:1.7}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:4px 0}
+p.sub{color:var(--mu);margin:0 0 14px;font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+h2{font-size:1rem;margin:0 0 10px}
+label{display:block;font-size:.88rem;color:var(--mu);margin:10px 0 4px}
+select,input[type=number]{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.sc{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:8px 12px}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+#res{border-width:2px;text-align:center}
+#res .t{font-size:1.4rem;font-weight:700;margin:2px 0}
+#res .d{font-size:.9rem;opacity:.9}
+.c1{background:var(--gb);color:var(--g);border-color:var(--g)!important}
+.c2{background:var(--yb);color:var(--y);border-color:var(--y)!important}
+.c3{background:var(--ob);color:var(--o);border-color:var(--o)!important}
+.c4{background:var(--rb);color:var(--r);border-color:var(--r)!important}
+.c5{background:var(--bg);color:var(--ac);border-color:var(--ac)!important}
+ul{margin:6px 0;padding-inline-start:20px}
+li.ok::marker{content:"✔ "}
+.chip{display:inline-block;padding:1px 10px;border-radius:99px;font-size:.8rem;background:var(--bg);border:1px solid var(--bd)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.82rem;min-width:520px}
+th,td{border:1px solid var(--bd);padding:6px 8px;text-align:start}
+tr.hit td{background:var(--gb);font-weight:700}
+#ex{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>نظام دعم قرار التسعير والتصفية</h1>
+<p class="sub">أدخل بيانات الدفعة أو اختر سيناريو تجريبيًا، وستظهر التوصية فورًا.</p>
+
+<div class="card">
+<h2>سيناريوهات تجريبية</h2>
+<div class="sc" id="sc"></div>
+</div>
+
+<div class="card">
+<h2>بيانات الدفعة</h2>
+<label for="days">المدة المتبقية (بالأيام) — <span id="dcat" class="chip"></span></label>
+<input type="number" id="days" min="-5" max="90" value="20">
+<label for="stock">مستوى المخزون مقارنةً بالطلب المتوقع</label>
+<select id="stock"><option value="bal">متوازن</option><option value="high">مرتفع</option><option value="sur">فائض</option></select>
+<label for="speed">سرعة المبيعات اليومية مقارنةً بالمستهدف</label>
+<select id="speed"><option value="st">مستقر</option><option value="sl">متباطئ</option></select>
+<label for="mar">حدّ هامش الربح</label>
+<select id="mar"><option value="ok">أعلى من الحد الأدنى أو يساويه</option><option value="no">أقل من الحد الأدنى</option></select>
+</div>
+
+<div class="card" id="res"><div class="t" id="rt"></div><div class="d" id="rd"></div></div>
+
+<button class="p" id="eb" type="button">اشرح لماذا هذا القرار؟ (XAI)</button>
+
+<div class="card" id="ex" style="margin-top:14px">
+<h2>تفسير القرار</h2>
+<p style="margin:0">القاعدة المفعّلة: <b id="rid"></b></p>
+<ul id="cond"></ul>
+<p id="mnote" style="margin:6px 0 12px"></p>
+<h2>جدول القواعد</h2>
+<div class="tw"><table><thead><tr><th>#</th><th>الشرط</th><th>القرار</th></tr></thead><tbody id="tb"></tbody></table></div>
+</div>
+</main>
+<script>
+var D={1:["إبقاء السعر الكامل","المدة كافية والمخزون متوافق مع الطلب بلا مؤشرات تباطؤ.","c1"],
+2:["تطبيق خصم معتدل","يوجد تباطؤ أو ارتفاع نسبي في المخزون مع وقت كافٍ للتصريف التدريجي.","c2"],
+3:["تصفية عاجلة أو عرض مجمّع","الفائض مرتفع أو المدة تقترب من نهايتها مع هامش أمان مقبول.","c3"],
+4:["سحب المنتج (تبرع / إتلاف)","انتهى الزمن المسموح أو أن أي تخفيض إضافي يخلّ بحدّ الأمان المالي.","c4"],
+5:["مراجعة بشرية","الحالة غير مغطاة بالقواعد 1 إلى 6، وتحتاج إلى قرار بشري.","c5"]};
+var SC=[["دفعة مستقرة",{d:25,s:"bal",v:"st",m:"ok"}],["مبيعات متباطئة",{d:10,s:"high",v:"sl",m:"ok"}],["فائض قرب النهاية",{d:8,s:"sur",v:"sl",m:"ok"}],["حرجة والهامش لا يسمح",{d:2,s:"sur",v:"sl",m:"no"}],["منتهية الصلاحية",{d:0,s:"high",v:"sl",m:"ok"}],["حالة غير مغطاة",{d:25,s:"sur",v:"sl",m:"ok"}]];
+function cat(d){return d<=0?"expired":d<=3?"crit":d<=14?"short":"plenty"}
+var CN={expired:"منتهية",crit:"حرجة",short:"قصيرة",plenty:"وفيرة"};
+var SN={bal:"متوازن",high:"مرتفع",sur:"فائض"},VN={st:"مستقر",sl:"متباطئ"};
+var R=[
+["القاعدة 1","وفيرة + متوازن + مستقر + هامش ≥ الحد الأدنى",1,function(i){return i.c=="plenty"&&i.s=="bal"&&i.v=="st"&&i.m=="ok"}],
+["القاعدة 2","قصيرة + مرتفع + متباطئ + هامش ≥ الحد الأدنى",2,function(i){return i.c=="short"&&i.s=="high"&&i.v=="sl"&&i.m=="ok"}],
+["القاعدة 3","قصيرة + فائض + متباطئ + هامش ≥ الحد الأدنى",3,function(i){return i.c=="short"&&i.s=="sur"&&i.v=="sl"&&i.m=="ok"}],
+["القاعدة 4","حرجة + فائض + متباطئ + هامش ≥ الحد الأدنى",3,function(i){return i.c=="crit"&&i.s=="sur"&&i.v=="sl"&&i.m=="ok"}],
+["القاعدة 5","حرجة + أي مخزون + أي سرعة + هامش < الحد الأدنى",4,function(i){return i.c=="crit"&&i.m=="no"}],
+["القاعدة 6","منتهية + أي قيمة",4,function(i){return i.c=="expired"}],
+["القاعدة 7","أي حالة أخرى",5,function(i){return true}]];
+var $=function(x){return document.getElementById(x)};
+function inp(){var d=parseInt($("days").value,10);if(isNaN(d))d=0;return{d:d,c:cat(d),s:$("stock").value,v:$("speed").value,m:$("mar").value}}
+function run(){
+var i=inp(),k=0;for(;k<R.length;k++)if(R[k][3](i))break;
+var r=R[k],o=D[r[2]];
+$("dcat").textContent=CN[i.c];
+$("res").className="card "+o[2];$("rt").textContent=o[0];$("rd").textContent=o[1];
+$("rid").textContent=r[0]+": "+r[1];
+$("cond").innerHTML=["المدة المتبقية: "+i.d+" يوم ← "+CN[i.c],"المخزون: "+SN[i.s],"سرعة المبيعات: "+VN[i.v],"حدّ الأمان: "+(i.m=="ok"?"محفوظ":"سيُخترق")].map(function(t){return"<li class='ok'>"+t+"</li>"}).join("");
+$("mnote").textContent=r[2]==5?"لا تنطبق عليها القواعد 1 إلى 6، لذلك تُحال إلى مراجعة بشرية.":r[2]==4?(i.c=="expired"?"انتهت الصلاحية، فيُسحب المنتج بغض النظر عن الهامش.":"الهامش أقل من الحد الأدنى في فترة حرجة، فلا يمكن التخفيض."):"القرار يحافظ على حدّ هامش الربح.";
+$("tb").innerHTML=R.map(function(x,j){return"<tr"+(j==k?" class='hit'":"")+"><td>"+x[0]+"</td><td>"+x[1]+"</td><td>"+D[x[2]][0]+"</td></tr>"}).join("")}
+["days","stock","speed","mar"].forEach(function(x){$(x).addEventListener("input",run);$(x).addEventListener("change",run)});
+$("eb").onclick=function(){var e=$("ex");var s=e.style.display=="block";e.style.display=s?"none":"block";this.textContent=s?"اشرح لماذا هذا القرار؟ (XAI)":"إخفاء التفسير"};
+SC.forEach(function(x){var b=document.createElement("button");b.type="button";b.textContent=x[0];b.onclick=function(){var p=x[1];$("days").value=p.d;$("stock").value=p.s;$("speed").value=p.v;$("mar").value=p.m;run()};$("sc").appendChild(b)});
+run();
+</script>
+</body>
+</html>
